@@ -1,22 +1,50 @@
-const mongoose = require("mongoose");
-const bcrypt = require("bcryptjs");
+import mongoose from "mongoose";
 
-const userSchema = new mongoose.Schema({
-  name: { type: String, required: true, trim: true, maxlength: 100 },
-  email: { type: String, required: true, unique: true, lowercase: true, trim: true },
-  password: { type: String, required: true, minlength: 8, select: false },
-  role: { type: String, enum: ["admin", "doctor"], required: true },
-  specialty: { type: String, trim: true, default: "" },
-  phone: { type: String, trim: true, default: "" },
-  active: { type: Boolean, default: true },
-}, { timestamps: true });
+const userSchema = new mongoose.Schema(
+  {
+    name: {
+      type: String,
+      required: true,
+      trim: true,
+    },
 
-userSchema.pre("save", async function hashPassword() {
-  if (!this.isModified("password")) return;
-  this.password = await bcrypt.hash(this.password, 12);
-});
-userSchema.methods.comparePassword = function comparePassword(password) {
-  return bcrypt.compare(password, this.password);
-};
+    email: {
+      type: String,
+      required: true,
+      unique: true,
+      lowercase: true,
+      trim: true,
+    },
 
-module.exports = mongoose.model("User", userSchema);
+    password: {
+      type: String,
+      required: true,
+    },
+
+    role: {
+      type: String,
+      enum: ["customer", "admin", "doctor"],
+      default: "customer",
+    },
+
+    isActive: {
+      type: Boolean,
+      default: true,
+    },
+    passwordResetTokenHash: {
+      type: String,
+      default: undefined,
+    },
+    passwordResetExpires: {
+      type: Date,
+      default: undefined,
+    },
+  },
+  {
+    timestamps: true,
+  }
+);
+
+const User = mongoose.model("User", userSchema);
+
+export default User;

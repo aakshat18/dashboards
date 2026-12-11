@@ -14,8 +14,16 @@ Double-click `start.bat` in the project root. It opens the backend and frontend 
 
 ## Setup
 
-1. Copy `.env.example` to `.env` in the project root and set `MONGODB_URI`, a unique random `JWT_SECRET` (at least 32 characters), and the initial admin name, email, and password. Use a unique admin password of at least 12 characters; do not commit `.env`.
-2. Install backend dependencies and seed the first administrator:
+1. Copy `backend/.env.example` to `backend/.env` and set `MONGO_URI`, a unique random `JWT_SECRET` (at least 32 characters), and `ADMIN_NAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD`. Use a unique admin password of at least 12 characters; do not commit `.env`.
+2. MongoDB must run as a replica set because booking and queue updates use transactions. For a local MongoDB installation, initialize the configured `rs0` replica set once:
+
+   ```sh
+   cd backend
+   npm run db:init-replica
+   ```
+
+   Wait a few seconds after initialization before continuing.
+3. Install backend dependencies and seed the first administrator:
 
    ```sh
    cd backend
@@ -24,13 +32,13 @@ Double-click `start.bat` in the project root. It opens the backend and frontend 
    ```
 
    The seed script creates one admin and refuses to overwrite an existing account.
-3. In `backend`, start the API:
+4. In `backend`, start the API:
 
    ```sh
    npm run dev
    ```
 
-4. In a separate terminal, install frontend dependencies and run Vite:
+5. In a separate terminal, install frontend dependencies and run Vite:
 
    ```sh
    cd frontend
@@ -40,26 +48,28 @@ Double-click `start.bat` in the project root. It opens the backend and frontend 
 
    Open `http://localhost:5173` and sign in with the seeded administrator. Admins create doctor accounts from **Doctors**; doctors can then sign in with those credentials.
 
-For hosted deployments, set `CLIENT_URL` to the frontend origin. Set `VITE_API_URL` and `VITE_SOCKET_URL` in the frontend build environment if the API is not at `http://localhost:5000`.
+For hosted deployments, set `FRONTEND_ORIGIN` to the allowed frontend origin(s). Set `VITE_API_URL` and `VITE_SOCKET_URL` in the frontend build environment if the API is not at `http://localhost:5000`.
 
 ## Included workflows
 
 - JWT sign-in with bcrypt password hashing and role-based API access.
-- Admin dashboard metrics, doctor creation/editing/activation, appointment booking, slot creation, appointment status management, and leave approval/rejection.
+- Admin dashboard metrics, doctor creation/editing/activation, booking for registered customers, slot creation/deactivation, appointment cancellation, and leave approval/rejection.
 - Doctor-specific appointment and queue view, status changes, leave requests, and profile editing.
 - MongoDB persistence with a unique slot/time index, capacity-guarded atomic booking, queue numbers, and real-time update notifications.
 - Responsive clinic dashboard and searchable appointment/doctor tables.
 
 ## API outline
 
-- `POST /api/auth/login`, `GET /api/auth/me`, `PATCH /api/auth/profile`
-- `GET|POST|PATCH /api/doctors` (admin)
-- `GET|POST /api/appointments`, `PATCH /api/appointments/:id/status`
-- `GET|POST|DELETE /api/slots` (slot creation/removal admin-only)
-- `GET|POST /api/leaves`, `PATCH /api/leaves/:id` (decision admin-only)
-- `GET /api/dashboard/admin`, `GET /api/dashboard/doctor`
+- `POST /api/auth/login`, `GET /api/auth/me`, `PATCH /api/auth/profile` (admin)
+- `GET /api/admin/dashboard`, `GET|POST|PATCH /api/admin/doctors`
+- `GET|POST /api/admin/slots`, `PATCH /api/admin/slots/:id/status`
+- `GET|POST /api/admin/bookings`, `PATCH /api/admin/bookings/:id/cancel`
+- `GET /api/admin/leaves`, `PATCH /api/admin/leaves/:id/review`
+- `GET /api/doctors/dashboard`, `GET /api/doctors/appointments/me`, `PATCH /api/doctors/appointments/:id/status`
+- `GET /api/doctors/:id/slots`, `POST /api/doctors/leave`
+- `GET /api/bookings/my`, `PATCH /api/bookings/:id/cancel` (customer)
 - `GET /api/health`
 
 ## Notes
 
-The current app is a clinic staff console: booking is performed by an administrator. Patient-facing self-service booking, password reset/email delivery, audit history, and production deployment automation are not included. MongoDB must be running and reachable before starting the API; no permanent mock data is used.
+The current app is a clinic staff console. Admins can book appointments for existing registered customers; the patient-facing booking UI is not included. Password reset email delivery requires Resend configuration. Audit history and production deployment automation are not included. MongoDB must be running and reachable before starting the API; no permanent mock data is used.

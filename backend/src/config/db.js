@@ -1,10 +1,19 @@
-const mongoose = require("mongoose");
+import mongoose from "mongoose";
 
-async function connectDatabase() {
-  if (!process.env.MONGODB_URI) throw new Error("MONGODB_URI is required.");
-  mongoose.set("strictQuery", true);
-  await mongoose.connect(process.env.MONGODB_URI);
-  console.log("Connected to MongoDB.");
-}
+const connectDB = async () => {
+  try {
+    await mongoose.connect(process.env.MONGO_URI);
 
-module.exports = connectDatabase;
+    const topology = await mongoose.connection.db.admin().command({ hello: 1 });
+    if (!topology.setName && topology.msg !== "isdbgrid") {
+      throw new Error("MongoDB transactions require a replica set or sharded cluster. Configure MongoDB with a replica set before starting CareQueue.");
+    }
+
+    console.log("MongoDB connected successfully");
+  } catch (error) {
+    console.error("MongoDB connection failed:", error.message);
+    process.exit(1);
+  }
+};
+
+export default connectDB;
