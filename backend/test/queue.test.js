@@ -10,6 +10,7 @@ import QueueCounter from "../src/models/QueueCounter.js";
 import { createBooking, cancelBooking, getMyQueueStatus } from "../src/controllers/bookingController.js";
 import { updateAppointmentStatus } from "../src/controllers/doctorController.js";
 import { updateDoctor } from "../src/controllers/adminController.js";
+import { getClinicDate } from "../src/utils/date.js";
 
 const testUri = process.env.TEST_MONGO_URI;
 if (!testUri || !new URL(testUri).pathname.slice(1).startsWith("appointment_queue_codex_test_")) {
@@ -69,7 +70,7 @@ before(async () => {
     { name: "Patient Three", email: "patient-three@example.test", password: "test-password", role: "customer" },
   ]);
 
-  const dates = [futureDate(2), futureDate(12), isoDate(new Date())];
+  const dates = [futureDate(2), futureDate(12), getClinicDate(new Date(), "Asia/Kolkata")];
   const createdSlots = await Slot.create(dates.map((date, index) => ({
     doctorId: doctor._id,
     date,

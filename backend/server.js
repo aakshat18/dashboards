@@ -10,12 +10,21 @@ dotenv.config();
 const PORT = process.env.PORT || 5000;
 
 function validateEnvironment() {
-  if (!process.env.MONGO_URI) throw new Error("MONGO_URI is required");
-  if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
-    throw new Error("JWT_SECRET must be at least 32 characters");
+  if (!process.env.MONGO_URI) {
+    throw new Error("MONGO_URI is required");
+  }
+  const secret = process.env.JWT_SECRET;
+  if (
+    !secret ||
+    secret.length < 32 ||
+    secret === "your_jwt_secret" ||
+    secret === "secret"
+  ) {
+    throw new Error(
+      "A strong JWT_SECRET of at least 32 characters is required"
+    );
   }
 }
-
 const startServer = async () => {
   validateEnvironment();
   await connectDB();
