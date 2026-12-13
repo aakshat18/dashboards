@@ -1,4 +1,3 @@
-
 import { Server } from "socket.io";
 import jwt from "jsonwebtoken";
 import { parseCookie } from "cookie";
@@ -33,8 +32,8 @@ export function initializeSocket(httpServer) {
 
   io.use(async (socket, next) => {
     try {
-      const cookies = parseCookie(socket.handshake.headers.cookie || "");      
-       const token = cookies.careflow_token;
+      const cookies = parseCookie(socket.handshake.headers.cookie || "");
+      const token = cookies.careflow_token;
 
       if (!token) {
         return next(new Error("Authentication required"));
