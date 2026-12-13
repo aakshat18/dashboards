@@ -2,6 +2,7 @@ import User from "../models/User.js";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import { createHash, randomBytes } from "node:crypto";
+import { isStrongPassword, isValidEmail } from "../utils/validation.js";
 
 function frontendBaseUrl() {
   return (process.env.FRONTEND_URL || process.env.FRONTEND_ORIGIN || "http://localhost:5173").split(",")[0].trim().replace(/\/$/, "");
@@ -70,8 +71,8 @@ export const resetPassword = async (req, res) => {
     if (typeof token !== "string" || !/^[a-f\d]{64}$/i.test(token)) {
       return res.status(400).json({ success: false, message: "Reset link is invalid or expired" });
     }
-    if (typeof password !== "string" || password.length < 8) {
-      return res.status(400).json({ success: false, message: "Password must be at least 8 characters" });
+    if (!isStrongPassword(password)) {
+      return res.status(400).json({ success: false, message: "Password must be at least 12 characters and include upper/lowercase letters, a number and a symbol" });
     }
 
     const tokenHash = createHash("sha256").update(token).digest("hex");
@@ -95,10 +96,10 @@ export const register = async (req, res) => {
     const normalizedName = typeof name === "string" ? name.trim() : "";
     const normalizedEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
 
-    if (!normalizedName || !normalizedEmail || typeof password !== "string" || password.length < 8) {
+    if (!normalizedName || !isValidEmail(normalizedEmail) || !isStrongPassword(password)) {
       return res.status(400).json({
         success: false,
-        message: "Name, valid email and a password of at least 8 characters are required",
+        message: "Name, valid email and a strong password are required",
       });
     }
 

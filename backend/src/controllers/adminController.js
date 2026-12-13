@@ -11,6 +11,8 @@ import { emitToDoctor, emitToRole, emitToUser } from "../config/socket.js";
 import { hasApprovedLeave } from "../utils/leave.js";
 import { getClinicDate, isValidTimeZone } from "../utils/date.js";
 import { HttpError, withTransaction } from "../utils/transaction.js";
+import { isStrongPassword, isValidEmail } from "../utils/validation.js";
+import { getPagination } from "../utils/pagination.js";
 
 export const createDoctor = async (req, res) => {
   try {
@@ -24,6 +26,13 @@ export const createDoctor = async (req, res) => {
       timeZone,
     } = req.body;
     const normalizedEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
+
+    if (!isValidEmail(normalizedEmail)) {
+      return res.status(400).json({ success: false, message: "A valid email address is required" });
+    }
+    if (!isStrongPassword(password)) {
+      return res.status(400).json({ success: false, message: "Password must be at least 12 characters and include upper/lowercase letters, a number and a symbol" });
+    }
 
     if (
       !name ||
@@ -95,6 +104,13 @@ export const createAdmin = async (req, res) => {
     const { name, email, password } = req.body;
     const normalizedEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
 
+    if (!isValidEmail(normalizedEmail)) {
+      return res.status(400).json({ success: false, message: "A valid email address is required" });
+    }
+    if (!isStrongPassword(password)) {
+      return res.status(400).json({ success: false, message: "Password must be at least 12 characters and include upper/lowercase letters, a number and a symbol" });
+    }
+
     if (!name || !normalizedEmail || !password) {
       return res.status(400).json({
         success: false,
@@ -140,13 +156,22 @@ export const createAdmin = async (req, res) => {
 
 export const getAllDoctors = async (req, res) => {
   try {
-    const doctors = await Doctor.find()
+    const { page, limit, skip } = getPagination(req.query);
+    const filter = {};
+    const [doctors, total] = await Promise.all([
+      Doctor.find(filter)
       .populate("userId", "email isActive role")
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit),
+      Doctor.countDocuments(filter),
+    ]);
 
     return res.status(200).json({
       success: true,
-      count: doctors.length,
+      count: total,
+      page,
+      limit,
       doctors,
     });
   } catch (error) {
@@ -333,6 +358,17 @@ export const createSlot = async (req, res) => {
       return res.status(409).json({ success: false, message: "Cannot create a slot during approved doctor leave" });
     }
 
+    const overlappingSlot = await Slot.findOne({
+      doctorId,
+      date,
+      isActive: true,
+      startTime: { $lt: endTime },
+      endTime: { $gt: startTime },
+    });
+    if (overlappingSlot) {
+      return res.status(409).json({ success: false, message: "This slot overlaps another appointment slot" });
+    }
+
     const slot = await Slot.create({
       doctorId,
       date,
@@ -375,19 +411,27 @@ export const createSlot = async (req, res) => {
 export const getAllSlots = async (req, res) => {
   try {
     const { doctorId, date } = req.query;
+    const { page, limit, skip } = getPagination(req.query);
 
     const filter = {};
 
     if (doctorId) filter.doctorId = doctorId;
     if (date) filter.date = date;
 
-    const slots = await Slot.find(filter)
+    const [slots, total] = await Promise.all([
+      Slot.find(filter)
       .populate("doctorId", "name specialization clinicName")
-      .sort({ date: 1, startTime: 1 });
+      .sort({ date: 1, startTime: 1 })
+      .skip(skip)
+      .limit(limit),
+      Slot.countDocuments(filter),
+    ]);
 
     return res.status(200).json({
       success: true,
-      count: slots.length,
+      count: total,
+      page,
+      limit,
       slots,
     });
   } catch (error) {
@@ -455,6 +499,18 @@ export const updateSlot = async (req, res) => {
         success: false,
         message: "End time must be after start time",
       });
+    }
+
+    const overlappingSlot = await Slot.findOne({
+      _id: { $ne: slot._id },
+      doctorId: slot.doctorId,
+      date: slot.date,
+      isActive: true,
+      startTime: { $lt: slot.endTime },
+      endTime: { $gt: slot.startTime },
+    });
+    if (overlappingSlot) {
+      return res.status(409).json({ success: false, message: "This slot overlaps another appointment slot" });
     }
 
     await slot.save();
@@ -534,6 +590,7 @@ export const updateSlotStatus = async (req, res) => {
 export const getAllBookings = async (req, res) => {
   try {
     const { doctorId, date, status } = req.query;
+    const { page, limit, skip } = getPagination(req.query);
 
     const filter = {};
 
@@ -541,15 +598,22 @@ export const getAllBookings = async (req, res) => {
     if (date) filter.appointmentDate = date;
     if (status) filter.status = status;
 
-    const bookings = await Booking.find(filter)
+    const [bookings, total] = await Promise.all([
+      Booking.find(filter)
       .populate("customerId", "name email")
       .populate("doctorId", "name specialization clinicName")
       .populate("slotId", "startTime endTime")
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit),
+      Booking.countDocuments(filter),
+    ]);
 
     return res.status(200).json({
       success: true,
-      count: bookings.length,
+      count: total,
+      page,
+      limit,
       bookings,
     });
   } catch (error) {
@@ -663,10 +727,10 @@ export const resetDoctorPassword = async (req, res) => {
   try {
     const { password } = req.body;
 
-    if (!password || password.length < 6) {
+    if (!isStrongPassword(password)) {
       return res.status(400).json({
         success: false,
-        message: "Password must be at least 6 characters",
+        message: "Password must be at least 12 characters and include upper/lowercase letters, a number and a symbol",
       });
     }
 
@@ -699,14 +763,23 @@ export const resetDoctorPassword = async (req, res) => {
 
 export const getAllLeaveRequests = async (req, res) => {
   try {
-    const leaves = await LeaveRequest.find()
+    const { page, limit, skip } = getPagination(req.query);
+    const filter = {};
+    const [leaves, total] = await Promise.all([
+      LeaveRequest.find(filter)
       .populate("doctorId", "name specialization clinicName")
       .populate("reviewedBy", "name email")
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit),
+      LeaveRequest.countDocuments(filter),
+    ]);
 
     return res.status(200).json({
       success: true,
-      count: leaves.length,
+      count: total,
+      page,
+      limit,
       leaves,
     });
   } catch (error) {

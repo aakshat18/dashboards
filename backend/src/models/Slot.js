@@ -41,6 +41,8 @@ slotSchema.index(
   { doctorId: 1, date: 1, startTime: 1 },
   { unique: true }
 );
+slotSchema.index({ date: 1, isActive: 1 });
+slotSchema.index({ doctorId: 1, date: 1, startTime: 1, endTime: 1 });
 
 const Slot = mongoose.model("Slot", slotSchema);
 

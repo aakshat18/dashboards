@@ -11,6 +11,7 @@ import { emitToDoctor, emitToRole, emitToUser } from "../config/socket.js";
 import { hasApprovedLeave } from "../utils/leave.js";
 import { getClinicDate, getClinicTime } from "../utils/date.js";
 import { HttpError, withTransaction } from "../utils/transaction.js";
+import { getPagination } from "../utils/pagination.js";
 
 export const createBooking = async (req, res) => {
   try {
@@ -185,16 +186,25 @@ export const createBooking = async (req, res) => {
 
 export const getMyBookings = async (req, res) => {
   try {
-    const bookings = await Booking.find({
+    const { page, limit, skip } = getPagination(req.query);
+    const filter = {
       customerId: req.user._id,
-    })
+    };
+    const [bookings, total] = await Promise.all([
+      Booking.find(filter)
       .populate("doctorId", "name specialization clinicName timeZone")
       .populate("slotId", "startTime endTime")
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit),
+      Booking.countDocuments(filter),
+    ]);
 
     return res.status(200).json({
       success: true,
-      count: bookings.length,
+      count: total,
+      page,
+      limit,
       bookings,
     });
   } catch (error) {

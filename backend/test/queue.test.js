@@ -73,8 +73,8 @@ before(async () => {
   const createdSlots = await Slot.create(dates.map((date, index) => ({
     doctorId: doctor._id,
     date,
-    startTime: "10:00",
-    endTime: "10:30",
+    startTime: "23:30",
+    endTime: "23:59",
     capacity: 3,
   })));
   slots = { firstDate: createdSlots[0], secondDate: createdSlots[1], today: createdSlots[2] };

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import { io } from "socket.io-client";
 import { Activity, CalendarDays, Check, ChevronDown, CircleHelp, Clock3, LayoutDashboard, LogOut, Menu, Plus, Search, Settings, ShieldCheck, Stethoscope, Users, X } from "lucide-react";
@@ -19,7 +19,20 @@ function App() {
   });
   const [toast, setToast] = useState("");
   const [socketVersion, setSocketVersion] = useState(0);
+  const toastTimer = useRef(null);
   const navigate = useNavigate();
+
+  useEffect(() => {
+    const handleUnauthorized = () => {
+      setUser(null);
+      navigate("/login", { replace: true });
+    };
+    window.addEventListener("careflow:unauthorized", handleUnauthorized);
+    return () => {
+      window.removeEventListener("careflow:unauthorized", handleUnauthorized);
+      if (toastTimer.current) window.clearTimeout(toastTimer.current);
+    };
+  }, [navigate]);
 
   useEffect(() => {
     if (!user) return undefined;
@@ -42,7 +55,11 @@ function App() {
     };
   }, [user]);
 
-  const notify = (message) => { setToast(message); window.setTimeout(() => setToast(""), 3200); };
+  const notify = (message) => {
+    setToast(message);
+    if (toastTimer.current) window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(""), 3200);
+  };
   const signOut = () => {
     localStorage.removeItem("careflow_token");
     localStorage.removeItem("careflow_user");

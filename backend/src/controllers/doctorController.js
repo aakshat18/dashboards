@@ -9,6 +9,7 @@ import { emitToDoctor, emitToRole, emitToUser } from "../config/socket.js";
 import { hasApprovedLeave } from "../utils/leave.js";
 import { getClinicDate, isSlotBookable, isValidTimeZone } from "../utils/date.js";
 import { HttpError, withTransaction } from "../utils/transaction.js";
+import { getPagination } from "../utils/pagination.js";
 
 export const getAllAvailableDoctors = async (req, res) => {
   try {
@@ -215,6 +216,16 @@ export const createMySlot = async (req, res) => {
     if (await hasApprovedLeave(doctor._id, date)) {
       return res.status(409).json({ success: false, message: "You cannot create a slot during approved leave" });
     }
+    const overlappingSlot = await Slot.findOne({
+      doctorId: doctor._id,
+      date,
+      isActive: true,
+      startTime: { $lt: endTime },
+      endTime: { $gt: startTime },
+    });
+    if (overlappingSlot) {
+      return res.status(409).json({ success: false, message: "This slot overlaps another appointment slot" });
+    }
     const slot = await Slot.create({ doctorId: doctor._id, date, startTime, endTime, capacity });
     if (await hasApprovedLeave(doctor._id, date)) {
       await Slot.updateOne({ _id: slot._id }, { $set: { isActive: false } });
@@ -260,6 +271,17 @@ export const updateMySlot = async (req, res) => {
     if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(slot.startTime) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(slot.endTime) || slot.startTime >= slot.endTime) {
       return res.status(400).json({ success: false, message: "End time must be after a valid start time" });
     }
+    const overlappingSlot = await Slot.findOne({
+      _id: { $ne: slot._id },
+      doctorId: doctor._id,
+      date: slot.date,
+      isActive: true,
+      startTime: { $lt: slot.endTime },
+      endTime: { $gt: slot.startTime },
+    });
+    if (overlappingSlot) {
+      return res.status(409).json({ success: false, message: "This slot overlaps another appointment slot" });
+    }
     await slot.save();
     if (slot.isActive && await hasApprovedLeave(doctor._id, slot.date)) {
       slot.isActive = false;
@@ -290,16 +312,25 @@ export const getMyAppointments = async (req, res) => {
       });
     }
 
-    const bookings = await Booking.find({
+    const { page, limit, skip } = getPagination(req.query);
+    const filter = {
       doctorId: doctor._id,
-    })
+    };
+    const [bookings, total] = await Promise.all([
+      Booking.find(filter)
       .populate("customerId", "name email")
       .populate("slotId", "startTime endTime")
-      .sort({ appointmentDate: 1, tokenNumber: 1 });
+      .sort({ appointmentDate: 1, tokenNumber: 1 })
+      .skip(skip)
+      .limit(limit),
+      Booking.countDocuments(filter),
+    ]);
 
     return res.status(200).json({
       success: true,
-      count: bookings.length,
+      count: total,
+      page,
+      limit,
       appointments: bookings,
     });
   } catch (error) {
@@ -473,6 +504,9 @@ export const requestLeave = async (req, res) => {
         message: "Invalid leave dates",
       });
     }
+    if (startDate < getClinicDate(new Date(), doctor?.timeZone)) {
+      return res.status(400).json({ success: false, message: "Leave dates cannot be in the past" });
+    }
 
     const doctor = await Doctor.findOne({
       userId: req.user._id,
@@ -483,6 +517,16 @@ export const requestLeave = async (req, res) => {
         success: false,
         message: "Doctor profile not found",
       });
+    }
+
+    const overlappingLeave = await LeaveRequest.findOne({
+      doctorId: doctor._id,
+      status: { $in: ["pending", "approved"] },
+      startDate: { $lte: endDate },
+      endDate: { $gte: startDate },
+    });
+    if (overlappingLeave) {
+      return res.status(409).json({ success: false, message: "You already have a pending or approved leave request for these dates" });
     }
 
     const leave = await LeaveRequest.create({

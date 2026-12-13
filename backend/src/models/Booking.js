@@ -43,6 +43,8 @@ bookingSchema.index(
     partialFilterExpression: { status: "confirmed" },
   }
 );
+bookingSchema.index({ doctorId: 1, appointmentDate: 1, status: 1 });
+bookingSchema.index({ appointmentDate: 1, status: 1 });
 
 const Booking = mongoose.model("Booking", bookingSchema);
 

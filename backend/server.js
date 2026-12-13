@@ -3,12 +3,21 @@ import { createServer } from "node:http";
 import app from "./src/app.js";
 import connectDB from "./src/config/db.js";
 import { initializeSocket } from "./src/config/socket.js";
+import mongoose from "mongoose";
 
 dotenv.config();
 
 const PORT = process.env.PORT || 5000;
 
+function validateEnvironment() {
+  if (!process.env.MONGO_URI) throw new Error("MONGO_URI is required");
+  if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
+    throw new Error("JWT_SECRET must be at least 32 characters");
+  }
+}
+
 const startServer = async () => {
+  validateEnvironment();
   await connectDB();
   const server = createServer(app);
   initializeSocket(server);
@@ -17,6 +26,20 @@ const startServer = async () => {
     console.log(`Server running on port ${PORT}`);
     console.log("Socket.IO ready for authenticated clients");
   });
+
+  const shutdown = async (signal) => {
+    console.log(`${signal} received. Closing server gracefully.`);
+    server.close(async () => {
+      await mongoose.disconnect();
+      process.exit(0);
+    });
+  };
+
+  process.once("SIGTERM", () => shutdown("SIGTERM"));
+  process.once("SIGINT", () => shutdown("SIGINT"));
 };
 
-startServer();
+startServer().catch((error) => {
+  console.error("Server startup failed:", error.message);
+  process.exit(1);
+});
